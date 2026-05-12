@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>MYR LiveChat Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg-page);color:var(--text-main);min-height:100vh;transition:background .3s,color .3s}
+#app{max-width:1120px;margin:0 auto;padding:24px 20px 60px}
+button{font-family:inherit;cursor:pointer;transition:all .15s}
+
+/* ── Layout ── */
+.header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--border)}
+.header h1{font-size:17px;font-weight:700;color:var(--text-main)}
+.header .sub{font-size:11px;color:var(--text-faint);margin-top:3px}
+.tab-group{display:flex;gap:6px}
+.tab-btn{font-size:12px;padding:6px 14px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted)}
+.tab-btn.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+
+/* ── KPI ── */
+.kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.kpi-card{background:var(--bg-card);border-radius:10px;padding:14px 16px;border-left:3px solid transparent;border-top:1px solid var(--border);border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+.kpi-label{font-size:11px;color:var(--text-muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.kpi-value{font-size:24px;font-weight:700;color:var(--text-main)}
+.kpi-sub{font-size:11px;color:var(--text-faint);margin-top:3px}
+
+/* ── Panels ── */
+.grid-2{display:grid;grid-template-columns:210px 1fr;gap:14px;margin-bottom:16px;align-items:start}
+.panel{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:16px}
+.panel-label{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;display:block}
+
+/* ── Shift ── */
+.shift-bar-track{height:8px;border-radius:4px;overflow:hidden;display:flex;margin-bottom:16px}
+.shift-row{margin-bottom:14px}
+.shift-row-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;font-size:12px}
+.shift-label{display:flex;align-items:center;gap:6px;color:var(--text-muted);font-weight:600}
+.shift-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0}
+.shift-total{font-weight:700;font-size:13px;color:var(--text-main)}
+.shift-pct{font-weight:400;color:var(--text-faint)}
+.shift-breakdown{display:flex;gap:10px;padding-left:14px}
+.shift-sub{font-size:11px;color:var(--text-muted);display:flex;align-items:center;gap:4px}
+.shift-sub strong{color:var(--text-main)}
+.mini-dot{width:6px;height:6px;border-radius:1px;flex-shrink:0}
+
+/* ── Brand/Tag ── */
+.legend{display:flex;gap:14px;margin-bottom:10px;font-size:11px;color:var(--text-muted)}
+.legend-item{display:flex;align-items:center;gap:4px}
+.legend-dot{width:8px;height:8px;border-radius:2px}
+.brand-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.brand-pill{font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid var(--border);background:var(--bg-page);color:var(--text-muted)}
+.brand-pill.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.tag-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tag-label{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;display:flex;align-items:center;gap:5px;margin-bottom:8px}
+.tag-dot{width:7px;height:7px;border-radius:2px}
+.chart-wrap{position:relative}
+
+/* ── Filters ── */
+.filter-bar{display:flex;align-items:center;gap:8px;margin-bottom:18px;flex-wrap:wrap}
+.filter-pill{font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-weight:500}
+.filter-pill.active{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,0.18)}
+.filter-pill[data-mode="single"].active{background:#1D9E75;border-color:#1D9E75}
+.filter-pill[data-mode="week"].active{background:#378ADD;border-color:#378ADD}
+.filter-pill[data-mode="month"].active{background:#7F77DD;border-color:#7F77DD}
+.filter-pill[data-mode="range"].active{background:#D4537E;border-color:#D4537E}
+#fi-latest{background:#BA7517;border-color:#BA7517;color:#fff;font-weight:600}
+#fi-latest:hover{opacity:.85}
+.filter-divider{width:1px;height:16px;background:var(--border)}
+.filter-input{font-size:12px;padding:4px 9px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-main);outline:none;font-family:inherit}
+
+/* ── Upload ── */
+.upload-zone{border:2px dashed var(--border);border-radius:12px;padding:2.5rem;text-align:center;cursor:pointer;margin-bottom:16px}
+.upload-zone:hover{border-color:var(--accent)}
+.upload-icon{font-size:36px;margin-bottom:10px}
+.upload-title{font-size:15px;font-weight:600;margin-bottom:6px;color:var(--text-main)}
+.upload-hint{font-size:12px;color:var(--text-faint)}
+.upload-msg{font-size:13px;padding:10px 14px;border-radius:8px;margin-bottom:14px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted)}
+.upload-msg.ok{background:#d1fae5;color:#065f46;border-color:#6ee7b7}
+.upload-msg.err{background:#fee2e2;color:#991b1b;border-color:#fca5a5}
+.saved-label{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px}
+.date-pills{display:flex;flex-wrap:wrap;gap:6px}
+.date-pill{display:flex;align-items:center;gap:4px;font-size:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:20px;padding:3px 10px 3px 13px;color:var(--text-muted)}
+.date-pill-x{cursor:pointer;color:var(--text-faint);margin-left:2px;font-size:16px;line-height:1;border:none;background:none;padding:0}
+.date-pill-x:hover{color:#e11d48}
+
+/* ── Misc ── */
+.period-badge{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:12px}
+.period-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.empty{text-align:center;padding:5rem 0;color:var(--text-faint);font-size:14px}
+/* ── Transfer table ── */
+.xf-table{width:100%;border-collapse:collapse;font-size:12px}
+.xf-table th{text-align:left;font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;padding:6px 10px;border-bottom:2px solid var(--border)}
+.xf-table td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--text-main);vertical-align:middle}
+.xf-table tr:last-child td{border-bottom:none}
+.xf-table tr:hover td{background:rgba(128,128,128,0.05)}
+.xf-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 9px;border-radius:12px}
+.xf-badge.general{background:rgba(29,158,117,0.12);color:#1D9E75}
+.xf-badge.priority{background:rgba(212,83,126,0.12);color:#D4537E}
+.xf-badge.other{background:rgba(100,116,139,0.12);color:#64748b}
+.xf-arrow{color:var(--text-faint);font-size:14px;padding:0 4px}
+.xf-count{font-weight:700;font-size:13px;color:var(--text-main);text-align:right}
+.xf-bar-wrap{width:80px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:8px}
+.xf-bar-fill{height:100%;border-radius:3px;background:var(--accent)}
+
+
+/* ── Appearance panel ── */
+.appear-section{margin-bottom:24px}
+.appear-title{font-size:13px;font-weight:700;color:var(--text-main);margin-bottom:12px}
+.theme-grid{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:4px}
+.theme-swatch{width:52px;cursor:pointer;border-radius:8px;overflow:hidden;border:2px solid transparent;transition:border-color .15s}
+.theme-swatch.active{border-color:var(--accent)}
+.theme-swatch-top{height:28px}
+.theme-swatch-bot{height:14px}
+.theme-name{font-size:10px;color:var(--text-muted);text-align:center;padding:3px 0}
+.color-pickers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cp-row{background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between}
+.cp-label{font-size:11px;color:var(--text-muted);font-weight:600}
+.cp-input{width:32px;height:28px;border:1px solid var(--border);border-radius:5px;cursor:pointer;padding:2px;background:none}
+.reset-btn{font-size:11px;padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted)}
+.reset-btn:hover{border-color:var(--accent);color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <div>
+      <h1>MYR LiveChat Dashboard</h1>
+      <div class="sub" id="storage-info">Loading…</div>
+    </div>
+    <div class="tab-group">
+      <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
+      <button class="tab-btn" data-tab="upload">⬆ Upload / Manage</button>
+      <button class="tab-btn" data-tab="appear">🎨 Appearance</button>
+    </div>
+  </div>
+
+  <div id="tab-dashboard">
+    <div class="filter-bar">
+      <button class="filter-pill active" data-mode="single">Date</button>
+      <button class="filter-pill" data-mode="week">Week</button>
+      <button class="filter-pill" data-mode="month">Month</button>
+      <button class="filter-pill" data-mode="range">Range</button>
+      <div class="filter-divider"></div>
+      <div id="filter-controls"></div>
+    </div>
+    <div id="dashboard-content"></div>
+  </div>
+
+  <div id="tab-upload" style="display:none">
+    <div class="upload-zone" id="upload-zone">
+      <div class="upload-icon">📂</div>
+      <div class="upload-title">Drop LiveChat CSV here or click to browse</div>
+      <div class="upload-hint">Export from LiveChat → Reports → Chats → Export. Data saves automatically.</div>
+      <input type="file" id="file-input" accept=".csv" style="display:none"/>
+    </div>
+    <div id="upload-msg" style="display:none" class="upload-msg"></div>
+    <div id="saved-section" style="display:none">
+      <div class="saved-label">Saved dates</div>
+      <div class="date-pills" id="date-pills"></div>
+    </div>
+  </div>
+
+  <div id="tab-appear" style="display:none">
+    <div class="appear-section">
+      <div class="appear-title">Preset Themes</div>
+      <div class="theme-grid" id="theme-grid"></div>
+    </div>
+    <div class="appear-section">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+        <div class="appear-title" style="margin-bottom:0">Custom Colours</div>
+        <button class="reset-btn" id="reset-btn">↺ Reset to default</button>
+      </div>
+      <div class="color-pickers" id="color-pickers"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Storage ──────────────────────────────────────────────────────────────────
+const THEME_KEY="lc-theme-v1";
+if(window.ChartDataLabels) Chart.register(ChartDataLabels);
+const localStore={get(k){try{const v=localStorage.getItem(k);return v!==null?JSON.parse(v):null;}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
+let sessionPw=sessionStorage.getItem("dash-pw")||"";
+const API="/.netlify/functions/api";
+const store={async get(k){try{const r=await fetch(`${API}?action=get&key=${encodeURIComponent(k)}`,{headers:{"x-password":sessionPw}});if(!r.ok)return null;return await r.json();}catch{return null;}},async set(k,v){try{await fetch(API,{method:"POST",headers:{"x-password":sessionPw,"Content-Type":"application/json"},body:JSON.stringify({action:"set",key:k,data:v})});}catch{}},async del(k){try{await fetch(API,{method:"POST",headers:{"x-password":sessionPw,"Content-Type":"application/json"},body:JSON.stringify({action:"delete",key:k})});}catch{}},async list(){try{const r=await fetch(`${API}?action=list`,{headers:{"x-password":sessionPw}});if(!r.ok)return[];return await r.json();}catch{return[];}}};
+async function checkPassword(){if(sessionPw){const r=await fetch(`${API}?action=list`,{headers:{"x-password":sessionPw}});if(r.ok)return;sessionPw="";sessionStorage.removeItem("dash-pw");}await new Promise(resolve=>{const ov=document.createElement("div");ov.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;z-index:9999";ov.innerHTML=`<div style="background:var(--bg-card);border-radius:16px;padding:36px;width:320px;text-align:center;border:1px solid var(--border)"><div style="font-size:36px;margin-bottom:12px">🔐</div><h2 style="font-size:16px;font-weight:700;margin-bottom:6px;color:var(--text-main)">Dashboard Access</h2><p style="font-size:12px;color:var(--text-muted);margin-bottom:20px">Enter password to continue</p><input id="pw-in" type="password" placeholder="Password" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:var(--bg-page);color:var(--text-main);font-size:14px;margin-bottom:8px;outline:none;font-family:inherit;text-align:center"/><div id="pw-err" style="font-size:11px;color:#f87171;margin-bottom:10px;min-height:16px"></div><button id="pw-btn" style="width:100%;padding:11px;background:var(--accent);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer">Enter →</button></div>`;document.body.appendChild(ov);const tryPw=async()=>{const pw=document.getElementById("pw-in").value.trim();if(!pw)return;document.getElementById("pw-btn").textContent="Checking…";const r=await fetch(`${API}?action=list`,{headers:{"x-password":pw}});if(r.ok){sessionPw=pw;sessionStorage.setItem("dash-pw",pw);ov.remove();resolve();}else{document.getElementById("pw-err").textContent="❌ Wrong password, try again";document.getElementById("pw-in").value="";document.getElementById("pw-btn").textContent="Enter →";document.getElementById("pw-in").focus();}};document.getElementById("pw-btn").addEventListener("click",tryPw);document.getElementById("pw-in").addEventListener("keypress",e=>{if(e.key==="Enter")tryPw();});setTimeout(()=>document.getElementById("pw-in").focus(),100);});}
+
+
+// ─── Themes ───────────────────────────────────────────────────────────────────
+const THEMES = {
+  light:   { name:"Light",    bgPage:"#f1f5f9", bgCard:"#ffffff", textMain:"#1e293b", textMuted:"#64748b", textFaint:"#94a3b8", border:"#e2e8f0", accent:"#1D9E75", general:"#1D9E75", priority:"#D4537E", dayCol:"#378ADD", nightCol:"#7F77DD" },
+  dark:    { name:"Dark",     bgPage:"#0f172a", bgCard:"#1e293b", textMain:"#f1f5f9", textMuted:"#94a3b8", textFaint:"#64748b", border:"#334155", accent:"#34d399", general:"#34d399", priority:"#f472b6", dayCol:"#60a5fa", nightCol:"#a78bfa" },
+  navy:    { name:"Navy",     bgPage:"#0a1628", bgCard:"#0f2040", textMain:"#e2e8f0", textMuted:"#93aac8", textFaint:"#5a7a9a", border:"#1a3555", accent:"#3b9edd", general:"#3b9edd", priority:"#e05c8a", dayCol:"#f59e0b", nightCol:"#8b5cf6" },
+  slate:   { name:"Slate",    bgPage:"#1e293b", bgCard:"#273547", textMain:"#f1f5f9", textMuted:"#94a3b8", textFaint:"#64748b", border:"#384f68", accent:"#1D9E75", general:"#1D9E75", priority:"#D4537E", dayCol:"#378ADD", nightCol:"#7F77DD" },
+  rose:    { name:"Rose",     bgPage:"#fff1f2", bgCard:"#ffffff", textMain:"#1e293b", textMuted:"#64748b", textFaint:"#94a3b8", border:"#fecdd3", accent:"#e11d48", general:"#e11d48", priority:"#7c3aed", dayCol:"#0891b2", nightCol:"#d97706" },
+  forest:  { name:"Forest",   bgPage:"#0d1f0f", bgCard:"#162217", textMain:"#d1fae5", textMuted:"#6ee7b7", textFaint:"#34d399", border:"#1a3320", accent:"#22c55e", general:"#22c55e", priority:"#f59e0b", dayCol:"#38bdf8", nightCol:"#818cf8" },
+};
+const DEFAULT_THEME = "light";
+let currentTheme = {};
+
+function applyTheme(t) {
+  const r = document.documentElement.style;
+  r.setProperty("--bg-page",   t.bgPage);
+  r.setProperty("--bg-card",   t.bgCard);
+  r.setProperty("--text-main", t.textMain);
+  r.setProperty("--text-muted",t.textMuted);
+  r.setProperty("--text-faint",t.textFaint);
+  r.setProperty("--border",    t.border);
+  r.setProperty("--accent",    t.accent);
+  currentTheme = {...t};
+  C.teal    = t.general;
+  C.pink    = t.priority;
+  C.blue    = t.dayCol;
+  C.purple  = t.nightCol;
+}
+
+function saveTheme() { store.set(THEME_KEY, currentTheme); }
+
+function loadTheme() {
+  const saved = store.get(THEME_KEY);
+  applyTheme(saved || THEMES[DEFAULT_THEME]);
+}
+
+// ─── Colour vars ──────────────────────────────────────────────────────────────
+const C = { teal:"#1D9E75", pink:"#D4537E", blue:"#378ADD", purple:"#7F77DD" };
+const TEAMS = { All:null, TC:["LPK","JOM","SPIN","PP","MY","ACE"], "96A":["EZ","BM","HOT","AS","RM","VS"], "96B":["SK","ONG","FUN","BIG","RUSH","MAX"] };
+const TEAM_COLORS = { All:"var(--accent)", TC:"#0891b2", "96A":"#7c3aed", "96B":"#b45309" };
+// Inline data-label plugin — draws values at end of each bar
+const dataLabelPlugin = {
+  id:"dataLabelPlugin",
+  afterDatasetsDraw(chart){
+    const{ctx,data}=chart;
+    ctx.save();
+    data.datasets.forEach((ds,di)=>{
+      const meta=chart.getDatasetMeta(di);
+      if(meta.hidden)return;
+      meta.data.forEach((bar,i)=>{
+        const val=ds.data[i];
+        if(!val||val<=0)return;
+        const{x,y}=bar.getProps(["x","y"],true);
+        // Draw label OUTSIDE bar on the right
+        // Read actual computed colour so it works on all themes
+        ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue("--text-main").trim()||"#1e293b";
+        ctx.font="bold 10px -apple-system,sans-serif";
+        ctx.textAlign="left";
+        ctx.textBaseline="middle";
+        ctx.fillText(val.toLocaleString(), x+4, y);
+      });
+    });
+    ctx.restore();
+  }
+};
+
+// ─── Seed data ────────────────────────────────────────────────────────────────onst SEED={"date":"2026-05-01","totalChats":2994,"day":961,"night":2033,"dayGeneral":735,"dayPriority":226,"nightGeneral":1703,"nightPriority":330,"brandVolumes":[{"brand":"LPK","general":418,"priority":65,"total":483},{"brand":"JOM","general":256,"priority":103,"total":359},{"brand":"SPIN","general":201,"priority":57,"total":258},{"brand":"MY","general":210,"priority":39,"total":249},{"brand":"EZ","general":182,"priority":62,"total":244},{"brand":"PP","general":166,"priority":31,"total":197},{"brand":"HOT","general":136,"priority":50,"total":186},{"brand":"ONG","general":137,"priority":24,"total":161},{"brand":"ACE","general":129,"priority":0,"total":129},{"brand":"MAX","general":99,"priority":15,"total":114},{"brand":"SK","general":91,"priority":16,"total":107},{"brand":"RUSH","general":94,"priority":10,"total":104},{"brand":"RM","general":67,"priority":27,"total":94},{"brand":"VS","general":75,"priority":13,"total":88},{"brand":"BM","general":60,"priority":19,"total":79},{"brand":"BIG","general":35,"priority":22,"total":57},{"brand":"FUN","general":40,"priority":3,"total":43},{"brand":"AS","general":42,"priority":0,"total":42}],"tagsByBrand":{"PP":{"General":[{"tag":"Withdrawal Follow-Up","count":65},{"tag":"Complaint / Hate Speech","count":30},{"tag":"Withdrawal Problem","count":8},{"tag":"Register Problem - OTP Issue","count":7},{"tag":"Unclear Inquiries","count":6}],"Priority":[{"tag":"Website Bonus","count":19},{"tag":"Withdrawal Follow-Up","count":6},{"tag":"Game Recommendation","count":2},{"tag":"Unclear Inquiries","count":1},{"tag":"Deposit- General","count":1}]},"SK":{"General":[{"tag":"Withdrawal Follow-Up","count":30},{"tag":"Complaint / Hate Speech","count":14},{"tag":"Register Problem - OTP Issue","count":13},{"tag":"Account Inquiries","count":5},{"tag":"Deposit Follow-Up","count":4}],"Priority":[{"tag":"Withdrawal Follow-Up","count":7},{"tag":"Complaint / Hate Speech","count":3},{"tag":"Missing Funds Due Tech Issue","count":1},{"tag":"Game Recommendation","count":1},{"tag":"Other Inquiries","count":1}]},"VS":{"General":[{"tag":"Withdrawal Follow-Up","count":25},{"tag":"Register Problem - OTP Issue","count":17},{"tag":"Deposit Follow-Up","count":8},{"tag":"Account Inquiries","count":6},{"tag":"Complaint / Hate Speech","count":3}],"Priority":[{"tag":"Withdrawal Follow-Up","count":6},{"tag":"No Inquiry Stated / Emoji Only","count":1},{"tag":"Withdrawal Problem","count":1},{"tag":"VIP SMS Promo","count":1},{"tag":"Game Recommendation","count":1}]},"LPK":{"General":[{"tag":"Withdrawal Follow-Up","count":191},{"tag":"Complaint / Hate Speech","count":55},{"tag":"Deposit Follow-Up","count":31},{"tag":"Website Bonus","count":18},{"tag":"Register Problem - OTP Issue","count":13}],"Priority":[{"tag":"Website Bonus","count":48},{"tag":"Complaint / Hate Speech","count":5},{"tag":"Withdrawal Follow-Up","count":3},{"tag":"Game Recommendation","count":2},{"tag":"VIP SMS Promo","count":2}]},"EZ":{"General":[{"tag":"Withdrawal Follow-Up","count":60},{"tag":"Complaint / Hate Speech","count":39},{"tag":"Register Problem - OTP Issue","count":12},{"tag":"Withdrawal Problem","count":11},{"tag":"Game Recommendation","count":6}],"Priority":[{"tag":"Website Bonus","count":25},{"tag":"Withdrawal Follow-Up","count":13},{"tag":"Turnover Not Updated","count":5},{"tag":"Complaint / Hate Speech","count":4},{"tag":"Withdrawal Problem","count":4}]},"RUSH":{"General":[{"tag":"Withdrawal Follow-Up","count":30},{"tag":"Complaint / Hate Speech","count":13},{"tag":"Register Problem - OTP Issue","count":12},{"tag":"Unclear Inquiries","count":6},{"tag":"Deposit Follow-Up","count":5}],"Priority":[{"tag":"Complaint / Hate Speech","count":5},{"tag":"Game Recommendation","count":3},{"tag":"No Inquiry Stated / Emoji Only","count":1},{"tag":"Unclear Inquiries","count":1},{"tag":"Website Bonus","count":1}]},"AS":{"General":[{"tag":"Withdrawal Follow-Up","count":7},{"tag":"Ads Campaign","count":6},{"tag":"Register Problem - OTP Issue","count":6},{"tag":"Complaint / Hate Speech","count":4},{"tag":"Deposit Follow-Up","count":4}],"Priority":[]},"RM":{"General":[{"tag":"Withdrawal Follow-Up","count":16},{"tag":"Complaint / Hate Speech","count":15},{"tag":"Register Problem - OTP Issue","count":7},{"tag":"Deposit Follow-Up","count":4},{"tag":"Unclear Inquiries","count":4}],"Priority":[{"tag":"Withdrawal Follow-Up","count":9},{"tag":"Website Bonus","count":6},{"tag":"Unclear Inquiries","count":4},{"tag":"Complaint / Hate Speech","count":2},{"tag":"Deposit Follow-Up","count":2}]},"MY":{"General":[{"tag":"Withdrawal Follow-Up","count":64},{"tag":"Complaint / Hate Speech","count":30},{"tag":"Register Problem - OTP Issue","count":24},{"tag":"Free Credit","count":10},{"tag":"Website Bonus","count":10}],"Priority":[{"tag":"Game Recommendation","count":14},{"tag":"Complaint / Hate Speech","count":9},{"tag":"No Inquiry Stated / Emoji Only","count":4},{"tag":"Website Bonus","count":4},{"tag":"Unclear Inquiries","count":2}]},"ACE":{"General":[{"tag":"Withdrawal Follow-Up","count":31},{"tag":"Complaint / Hate Speech","count":22},{"tag":"Register Problem - OTP Issue","count":13},{"tag":"Deposit Follow-Up","count":6},{"tag":"Withdrawal Problem","count":5}],"Priority":[]},"MAX":{"General":[{"tag":"Withdrawal Follow-Up","count":33},{"tag":"Register Problem - OTP Issue","count":12},{"tag":"Account Inquiries","count":7},{"tag":"Turnover Not Updated","count":5},{"tag":"Deposit Follow-Up","count":5}],"Priority":[{"tag":"Complaint / Hate Speech","count":6},{"tag":"Game Recommendation","count":3},{"tag":"No Inquiry Stated / Emoji Only","count":3},{"tag":"Withdrawal Follow-Up","count":1},{"tag":"Withdrawal Problem","count":1}]},"HOT":{"General":[{"tag":"Withdrawal Follow-Up","count":49},{"tag":"Complaint / Hate Speech","count":10},{"tag":"Withdrawal Problem","count":8},{"tag":"Register Problem - OTP Issue","count":8},{"tag":"Deposit Follow-Up","count":7}],"Priority":[{"tag":"Withdrawal Follow-Up","count":20},{"tag":"Website Bonus","count":12},{"tag":"Deposit Follow-Up","count":4},{"tag":"Complaint / Hate Speech","count":4},{"tag":"Unable to Access Game","count":3}]},"JOM":{"General":[{"tag":"Withdrawal Follow-Up","count":85},{"tag":"Complaint / Hate Speech","count":51},{"tag":"Account Inquiries","count":12},{"tag":"Withdrawal Problem","count":11},{"tag":"Game Recommendation","count":9}],"Priority":[{"tag":"Website Bonus","count":57},{"tag":"Complaint / Hate Speech","count":16},{"tag":"Withdrawal Follow-Up","count":13},{"tag":"Game Recommendation","count":4},{"tag":"VIP SMS Promo","count":3}]},"ONG":{"General":[{"tag":"Register Problem - OTP Issue","count":39},{"tag":"Withdrawal Follow-Up","count":28},{"tag":"Account Inquiries","count":10},{"tag":"Complaint / Hate Speech","count":9},{"tag":"Deposit Follow-Up","count":8}],"Priority":[{"tag":"Website Bonus","count":10},{"tag":"Withdraw Problem (Missing)","count":3},{"tag":"Complaint / Hate Speech","count":2},{"tag":"Missing Funds Due Tech Issue","count":2},{"tag":"Withdrawal-General","count":1}]},"SPIN":{"General":[{"tag":"Withdrawal Follow-Up","count":63},{"tag":"Complaint / Hate Speech","count":53},{"tag":"Deposit Follow-Up","count":13},{"tag":"Withdrawal Problem","count":10},{"tag":"Register Problem - OTP Issue","count":7}],"Priority":[{"tag":"Website Bonus","count":24},{"tag":"Game Recommendation","count":13},{"tag":"Withdrawal Follow-Up","count":9},{"tag":"Complaint / Hate Speech","count":3},{"tag":"Unclear Inquiries","count":3}]},"BIG":{"General":[{"tag":"Withdrawal Follow-Up","count":7},{"tag":"Register Problem - OTP Issue","count":7},{"tag":"Complaint / Hate Speech","count":4},{"tag":"Deposit Follow-Up","count":2},{"tag":"Forgot Password / Username / PIN","count":2}],"Priority":[{"tag":"Complaint / Hate Speech","count":6},{"tag":"Withdrawal Follow-Up","count":4},{"tag":"Deposit Follow-Up","count":4},{"tag":"Game Recommendation","count":3},{"tag":"Withdrawal Problem","count":2}]},"BM":{"General":[{"tag":"Withdrawal Follow-Up","count":16},{"tag":"Complaint / Hate Speech","count":9},{"tag":"Register Problem - OTP Issue","count":6},{"tag":"Withdrawal Problem","count":5},{"tag":"Withdraw Problem (Missing)","count":5}],"Priority":[{"tag":"Website Bonus","count":9},{"tag":"Withdrawal Follow-Up","count":7},{"tag":"Withdrawal Problem","count":1},{"tag":"Complaint / Hate Speech","count":1},{"tag":"No Inquiry Stated / Emoji Only","count":1}]},"FUN":{"General":[{"tag":"Complaint / Hate Speech","count":14},{"tag":"Withdrawal Follow-Up","count":8},{"tag":"Deposit Follow-Up","count":4},{"tag":"Register Problem - OTP Issue","count":4},{"tag":"Withdrawal Problem","count":2}],"Priority":[{"tag":"Withdrawal Follow-Up","count":1},{"tag":"Complaint / Hate Speech","count":1},{"tag":"No Inquiry Stated / Emoji Only","count":1}]},"transfers":[{"fromBrand":"LPK","fromType":"General","toBrand":"LPK","toType":"Priority","count":16},{"fromBrand":"SPIN","fromType":"General","toBrand":"SPIN","toType":"Priority","count":11},{"fromBrand":"MY","fromType":"General","toBrand":"MY","toType":"Priority","count":9},{"fromBrand":"PP","fromType":"General","toBrand":"PP","toType":"Priority","count":4},{"fromBrand":"MAX","fromType":"General","toBrand":"MAX","toType":"Priority","count":3},{"fromBrand":"ONG","fromType":"General","toBrand":"?","toType":"Other","count":1},{"fromBrand":"SK","fromType":"General","toBrand":"?","toType":"Other","count":1},{"fromBrand":"RM","fromType":"General","toBrand":"RM","toType":"Priority","count":1}]}};
+
+// ─── CSV processing ───────────────────────────────────────────────────────────
+function normBrand(n){if(!n)return null;const c=n.replace(/[^\w\s]/g," ").trim();const sk=new Set(["GENERAL","General","Priority","Support","CS"]);const t=c.split(/\s+/).filter(x=>x&&!sk.has(x));const b=t[0]||null;return b?b.replace(/\d+$/,"")||b:null;}
+function getGType(n){if(!n)return null;if(n.includes("Priority"))return"Priority";if(/general/i.test(n))return"General";return null;}
+function processCSV(rows){
+  const dc="chat start date Asia/Kuala_Lumpur",excl=new Set(["chatbot","chatbot-transfer"]),tc=["tag 1","tag 2","tag 3","tag 4"],bd={};
+  rows.forEach(r=>{const s=r[dc];if(!s)return;const d=s.split(" ")[0];if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return;(bd[d]=bd[d]||[]).push(r);});
+  const res={};
+  Object.entries(bd).forEach(([date,dr])=>{
+    let day=0,night=0,dG=0,dP=0,nG=0,nP=0;const bv={},bt={},xf={};
+    dr.forEach(r=>{
+      const s=r[dc]||"",h=parseInt((s.split(" ")[1]||"").split(":")[0]||"0"),iD=h>=7&&h<19;
+      if(iD)day++;else night++;
+      const pgParts=(r["group name"]||"").split(",").map(x=>x.trim());
+      const pg=pgParts[pgParts.length-1],brand=normBrand(pg),gt=getGType(pg);
+      if(pgParts.length>1){
+        const fromRaw=pgParts[0],toRaw=pgParts[pgParts.length-1];
+        const fb=normBrand(fromRaw)||"?",ft=getGType(fromRaw)||"Other";
+        const tb=normBrand(toRaw)||"?",tt=getGType(toRaw)||"Other";
+        const key=fb+"||"+ft+"||"+tb+"||"+tt;
+        xf[key]=(xf[key]||0)+1;
+      }
+      if(gt==="General"){if(iD)dG++;else nG++;}else if(gt==="Priority"){if(iD)dP++;else nP++;}
+      if(!brand||!gt)return;
+      if(!bv[brand])bv[brand]={General:0,Priority:0};bv[brand][gt]++;
+      if(!bt[brand])bt[brand]={General:{},Priority:{}};
+      tc.forEach(c=>{const t=r[c];if(t&&!excl.has(t))bt[brand][gt][t]=(bt[brand][gt][t]||0)+1;});
+    });
+    const bvArr=Object.entries(bv).map(([b,v])=>({brand:b,general:v.General,priority:v.Priority,total:v.General+v.Priority})).sort((a,b)=>b.total-a.total);
+    const tbArr={};Object.entries(bt).forEach(([b,types])=>{tbArr[b]={};["General","Priority"].forEach(g=>{tbArr[b][g]=Object.entries(types[g]||{}).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([t,c])=>({tag:t,count:c}));});});
+    const xfArr=Object.entries(xf).map(([k,count])=>{const[fb,ft,tb,tt]=k.split("||");return{fromBrand:fb,fromType:ft,toBrand:tb,toType:tt,count};}).sort((a,b)=>b.count-a.count);
+    res[date]={date,totalChats:dr.length,day,night,dayGeneral:dG,dayPriority:dP,nightGeneral:nG,nightPriority:nP,brandVolumes:bvArr,tagsByBrand:tbArr,transfers:xfArr};
+  });
+  return res;
+}
+function aggregateData(arr){
+  if(!arr.length)return null;if(arr.length===1)return arr[0];
+  const tot=arr.reduce((s,d)=>s+d.totalChats,0),day=arr.reduce((s,d)=>s+d.day,0),night=arr.reduce((s,d)=>s+d.night,0);
+  const dG=arr.reduce((s,d)=>s+(d.dayGeneral||0),0),dP=arr.reduce((s,d)=>s+(d.dayPriority||0),0);
+  const nG=arr.reduce((s,d)=>s+(d.nightGeneral||0),0),nP=arr.reduce((s,d)=>s+(d.nightPriority||0),0);
+  const bm={};arr.forEach(d=>d.brandVolumes.forEach(({brand,general,priority})=>{if(!bm[brand])bm[brand]={general:0,priority:0};bm[brand].general+=general;bm[brand].priority+=priority;}));
+  const bvArr=Object.entries(bm).map(([b,v])=>({brand:b,...v,total:v.general+v.priority})).sort((a,b)=>b.total-a.total);
+  const tm={};arr.forEach(d=>Object.entries(d.tagsByBrand).forEach(([b,types])=>{if(!tm[b])tm[b]={General:{},Priority:{}};["General","Priority"].forEach(g=>{(types[g]||[]).forEach(({tag,count})=>{tm[b][g][tag]=(tm[b][g][tag]||0)+count;});});}));
+  const tbArr={};Object.entries(tm).forEach(([b,types])=>{tbArr[b]={};["General","Priority"].forEach(g=>{tbArr[b][g]=Object.entries(types[g]).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([t,c])=>({tag:t,count:c}));});});
+  const dates=arr.map(d=>d.date).sort();
+  const xm={};arr.forEach(d=>(d.transfers||[]).forEach(({fromBrand,fromType,toBrand,toType,count})=>{const k=fromBrand+"||"+fromType+"||"+toBrand+"||"+toType;xm[k]=(xm[k]||0)+count;}));
+  const xfArr=Object.entries(xm).map(([k,count])=>{const[fb,ft,tb,tt]=k.split("||");return{fromBrand:fb,fromType:ft,toBrand:tb,toType:tt,count};}).sort((a,b)=>b.count-a.count);
+  return{date:dates.length===1?dates[0]:`${dates[0]} → ${dates[dates.length-1]}`,totalChats:tot,day,night,dayGeneral:dG,dayPriority:dP,nightGeneral:nG,nightPriority:nP,brandVolumes:bvArr,tagsByBrand:tbArr,transfers:xfArr};
+}
+function weekRange(w){const[yr,wk]=w.split("-W");const y=parseInt(yr),n=parseInt(wk);const j=new Date(y,0,4);const m=new Date(j);m.setDate(j.getDate()-((j.getDay()||7)-1)+(n-1)*7);const s=new Date(m);s.setDate(m.getDate()+6);const f=d=>d.toISOString().split("T")[0];return{from:f(m),to:f(s)};}
+
+// ─── Charts ───────────────────────────────────────────────────────────────────
+function mkChart(id,cfg){if(charts[id]){charts[id].destroy();delete charts[id];}const c=document.getElementById(id);if(!c)return;charts[id]=new Chart(c,cfg);}
+
+// ─── App state ────────────────────────────────────────────────────────────────
+let st={tab:"dashboard",storedDates:[],filterMode:"single",fSingle:"",fWeek:"",fMonth:"",fFrom:"",fTo:"",dashData:null,prevData:null,activeBrand:"",activeVolTeam:"All",activeTagTeam:"All",tagViewMode:"brand"};
+
+// ─── Init ─────────────────────────────────────────────────────────────────────
+async function init(){
+  loadTheme();
+  await checkPassword();
+  const dates=await store.list();
+  st.storedDates=dates;st.fSingle=dates.length?dates[dates.length-1]:"";
+  updateInfo();renderFilterBar();
+  if(dates.length)loadDash();
+  else document.getElementById("dashboard-content").innerHTML='<div class="empty">⬆ Upload a LiveChat CSV to get started.</div>';
+  bindEvents();renderAppearTab();
+}
+
+function updateInfo(){
+  const d=st.storedDates;
+  document.getElementById("storage-info").textContent=d.length?`${d.length} day(s) stored · ${d[0]} to ${d[d.length-1]}`:"No data stored yet";
+}
+
+// ─── Events ───────────────────────────────────────────────────────────────────
+function bindEvents(){
+  document.querySelectorAll(".tab-btn").forEach(b=>b.addEventListener("click",()=>{
+    st.tab=b.dataset.tab;
+    document.querySelectorAll(".tab-btn").forEach(x=>x.classList.toggle("active",x===b));
+    ["dashboard","upload","appear"].forEach(t=>{ document.getElementById("tab-"+t).style.display=st.tab===t?"":"none"; });
+    if(st.tab==="upload")renderUpload();
+  }));
+  document.querySelectorAll(".filter-pill").forEach(b=>b.addEventListener("click",()=>{
+    st.filterMode=b.dataset.mode;
+    document.querySelectorAll(".filter-pill").forEach(x=>x.classList.toggle("active",x===b));
+    renderFilterBar();loadDash();
+  }));
+  const z=document.getElementById("upload-zone");
+  z.addEventListener("click",()=>document.getElementById("file-input").click());
+  z.addEventListener("dragover",e=>{e.preventDefault();z.style.borderColor=C.teal;});
+  z.addEventListener("dragleave",()=>z.style.borderColor="");
+  z.addEventListener("drop",e=>{e.preventDefault();z.style.borderColor="";handleFile(e.dataTransfer.files[0]);});
+  document.getElementById("file-input").addEventListener("change",e=>handleFile(e.target.files[0]));
+}
+
+// ─── Filter bar ───────────────────────────────────────────────────────────────
+function renderFilterBar(){
+  const el=document.getElementById("filter-controls");
+  const inp=(t,v,id)=>`<input class="filter-input" type="${t}" id="${id}" value="${v||""}"/>`;
+  let h="";
+  if(st.filterMode==="single")h=inp("date",st.fSingle,"fi-s")+`<button class="filter-pill" id="fi-latest" style="margin-left:4px">Latest</button>`;
+  else if(st.filterMode==="week")h=inp("week",st.fWeek,"fi-w");
+  else if(st.filterMode==="month")h=inp("month",st.fMonth,"fi-m");
+  else h=inp("date",st.fFrom,"fi-f")+`<span style="font-size:12px;color:var(--text-faint);padding:0 4px">to</span>`+inp("date",st.fTo,"fi-t");
+  el.innerHTML=h;
+  const b=(id,k)=>{const e=document.getElementById(id);if(e)e.addEventListener("change",()=>{st[k]=e.value;loadDash();});};
+  b("fi-s","fSingle");b("fi-w","fWeek");b("fi-m","fMonth");b("fi-f","fFrom");b("fi-t","fTo");
+  const lat=document.getElementById("fi-latest");
+  if(lat)lat.addEventListener("click",()=>{st.fSingle=st.storedDates[st.storedDates.length-1]||"";const e=document.getElementById("fi-s");if(e)e.value=st.fSingle;loadDash();});
+}
+
+// ─── Load data ────────────────────────────────────────────────────────────────
+function getPrevKeys(fm,fSingle,fWeek,fMonth,fFrom,fTo,sd){
+  const fmtD=d=>d.toISOString().split("T")[0];
+  if(fm==="single"&&fSingle){const i=sd.indexOf(fSingle);return i>0?[sd[i-1]]:[];}
+  if(fm==="week"&&fWeek){
+    const{from}=weekRange(fWeek);
+    const pf=new Date(from);pf.setDate(pf.getDate()-7);
+    const pt=new Date(from);pt.setDate(pt.getDate()-1);
+    return sd.filter(d=>d>=fmtD(pf)&&d<=fmtD(pt));
+  }
+  if(fm==="month"&&fMonth){
+    const[y,m]=fMonth.split("-").map(Number);
+    const pm=m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`;
+    return sd.filter(d=>d.startsWith(pm));
+  }
+  if(fm==="range"&&fFrom&&fTo){
+    const a=new Date(fFrom),b=new Date(fTo);
+    const days=Math.round((b-a)/864e5)+1;
+    const pt=new Date(a);pt.setDate(pt.getDate()-1);
+    const pf=new Date(pt);pf.setDate(pf.getDate()-days+1);
+    return sd.filter(d=>d>=fmtD(pf)&&d<=fmtD(pt));
+  }
+  return[];
+}
+async function loadDash(){
+  let keys=[];
+  const{filterMode:fm,fSingle,fWeek,fMonth,fFrom,fTo,storedDates:sd}=st;
+  if(fm==="single"&&fSingle)keys=sd.includes(fSingle)?[fSingle]:[];
+  else if(fm==="week"&&fWeek){const{from,to}=weekRange(fWeek);keys=sd.filter(d=>d>=from&&d<=to);}
+  else if(fm==="month"&&fMonth)keys=sd.filter(d=>d.startsWith(fMonth));
+  else if(fm==="range"&&fFrom&&fTo)keys=sd.filter(d=>d>=fFrom&&d<=fTo);
+  if(!keys.length){document.getElementById("dashboard-content").innerHTML=`<div class="empty">${sd.length===0?"⬆ Upload a LiveChat CSV to get started.":"No data found for the selected period."}</div>`;return;}
+  const arr=(await Promise.all(keys.map(k=>store.get(k)))).filter(Boolean);
+  st.dashData=aggregateData(arr);
+  if(st.dashData?.brandVolumes?.length&&(!st.activeBrand||!st.dashData.brandVolumes.find(b=>b.brand===st.activeBrand)))
+    st.activeBrand=st.dashData.brandVolumes[0].brand;
+  // Load previous period data for comparison
+  const prevKeys=getPrevKeys(fm,st.fSingle,st.fWeek,st.fMonth,st.fFrom,st.fTo,sd);
+  const prevArr=(await Promise.all(prevKeys.map(k=>store.get(k)))).filter(Boolean);
+  st.prevData=prevArr.length?aggregateData(prevArr):null;
+  renderDash();
+}
+
+// ─── Render dashboard ─────────────────────────────────────────────────────────
+function renderDash(){
+  const d=st.dashData;if(!d)return;
+  const brands=d.brandVolumes.map(b=>b.brand);
+  const dp=Math.round(d.day/d.totalChats*100),np=100-dp;
+  document.getElementById("dashboard-content").innerHTML=`
+    <div class="period-badge"><span class="period-dot"></span><span style="color:var(--text-muted)">Period:</span><strong>${d.date}</strong><span style="color:var(--text-faint)">·</span><span style="color:var(--text-muted)">${d.totalChats.toLocaleString()} total chats</span></div>
+    ${(()=>{
+  const p=st.prevData;
+  const diff=(cur,prev)=>{if(!p)return"";const delta=cur-prev;const pct=prev?Math.round(Math.abs(delta)/prev*100):0;const up=delta>=0;const col=up?"#22c55e":"#f87171";const arrow=up?"▲":"▼";return '<span style="font-size:12px;font-weight:600;color:'+col+'">'+arrow+' '+(up?"+":"")+delta.toLocaleString()+' ('+pct+'%)</span>';};
+  const row=(label,cur,prev,color,indent)=>{const d2=diff(cur,prev);return '<div style="display:flex;align-items:center;justify-content:space-between;padding:'+(indent?"3px 0 3px 16px":"5px 0")+';'+(indent?"border-left:2px solid var(--border);margin-left:8px":"border-top:1px solid var(--border);margin-top:4px")+'"><span style="font-size:11px;color:'+color+';font-weight:'+(indent?"400":"600")+'">'+label+'</span><div style="display:flex;align-items:center;gap:10px"><span style="font-size:11px;font-weight:600;color:'+color+'">'+cur.toLocaleString()+'</span>'+d2+'</div></div>';};
+  return '<div class="kpi-grid" style="grid-template-columns:1fr"><div class="kpi-card"><div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px"><div class="kpi-label">Total Chats</div>'+(p?'<span style="font-size:10px;color:var(--text-faint)">vs '+p.date+'</span>':'')+'</div><div style="display:flex;align-items:baseline;gap:12px;margin-bottom:'+(p?"8":"0")+'px"><div class="kpi-value">'+d.totalChats.toLocaleString()+'</div>'+diff(d.totalChats,p?.totalChats||0)+'</div>'+(p?row("Day Shift 7AM–7PM",d.day,p.day,C.blue,false)+row("General",d.dayGeneral||0,p.dayGeneral||0,"var(--text-muted)",true)+row("Priority",d.dayPriority||0,p.dayPriority||0,"var(--text-muted)",true)+row("Night Shift 7PM–7AM",d.night,p.night,C.purple,false)+row("General",d.nightGeneral||0,p.nightGeneral||0,"var(--text-muted)",true)+row("Priority",d.nightPriority||0,p.nightPriority||0,"var(--text-muted)",true):"")+'</div></div>';
+})()}
+    <div class="panel" style="margin-bottom:16px">
+      <span class="panel-label">Shift Breakdown</span>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+            <span style="font-size:12px;font-weight:700;color:${C.blue}">Day 7AM–7PM</span>
+            <span style="font-size:14px;font-weight:700;color:${C.blue}">${d.day.toLocaleString()} <span style="font-size:10px;font-weight:400;color:var(--text-faint)">(${dp}%)</span></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px">
+            <div style="position:relative;height:110px;width:110px;flex-shrink:0"><canvas id="donut-day"></canvas></div>
+            <div style="font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:8px">
+              <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:${C.teal};flex-shrink:0"></span>General<strong style="margin-left:8px">${(d.dayGeneral||0).toLocaleString()}</strong></span>
+              <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:${C.pink};flex-shrink:0"></span>Priority<strong style="margin-left:8px">${(d.dayPriority||0).toLocaleString()}</strong></span>
+            </div>
+          </div>
+        </div>
+        <div style="border-left:1px solid var(--border);padding-left:20px">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+            <span style="font-size:12px;font-weight:700;color:${C.purple}">Night 7PM–7AM</span>
+            <span style="font-size:14px;font-weight:700;color:${C.purple}">${d.night.toLocaleString()} <span style="font-size:10px;font-weight:400;color:var(--text-faint)">(${np}%)</span></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:16px">
+            <div style="position:relative;height:110px;width:110px;flex-shrink:0"><canvas id="donut-night"></canvas></div>
+            <div style="font-size:12px;color:var(--text-muted);display:flex;flex-direction:column;gap:8px">
+              <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:${C.teal};flex-shrink:0"></span>General<strong style="margin-left:8px">${(d.nightGeneral||0).toLocaleString()}</strong></span>
+              <span style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:2px;background:${C.pink};flex-shrink:0"></span>Priority<strong style="margin-left:8px">${(d.nightPriority||0).toLocaleString()}</strong></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="panel" style="margin-bottom:16px"><span class="panel-label">Chat Volume by Brand</span>
+        <div class="team-pills" id="vol-team-pills">
+          ${Object.keys(TEAMS).map(t=>`<button class="team-pill${t===st.activeVolTeam?' active':''}" data-team="${t}" data-ctx="vol">${t==='All'?'All Teams':t}</button>`).join('')}
+        </div>
+        <div class="legend"><span class="legend-item"><span class="legend-dot" style="background:${C.teal}"></span>General</span><span class="legend-item"><span class="legend-dot" style="background:${C.pink}"></span>Priority</span></div>
+        <div class="chart-wrap" id="brand-chart-wrap" style="height:280px"><canvas id="brand-chart"></canvas></div>
+      </div>
+    </div>
+    <div class="panel">
+      <span class="panel-label">Top 5 Inquiry Tags by Brand</span>
+      <div class="team-pills" id="tag-team-pills">
+        ${Object.keys(TEAMS).map(t=>`<button class="team-pill${t===st.activeTagTeam?' active':''}" data-team="${t}" data-ctx="tag">${t==='All'?'All Teams':t}</button>`).join('')}
+      </div>
+      <div class="brand-pills" id="brand-pill-wrap"></div>
+      <div class="tag-grid">
+        <div>
+          <div class="tag-label" id="tag-gen-lbl"><span class="tag-dot" style="background:${C.teal}"></span>General — ${st.activeBrand}</div>
+          <div class="chart-wrap" id="tag-gen-wrap" style="height:214px"><canvas id="tag-gen"></canvas></div>
+          <div id="tag-gen-empty" style="display:none;font-size:12px;color:var(--text-faint);padding:.5rem 0">No data</div>
+        </div>
+        <div>
+          <div class="tag-label" id="tag-pri-lbl"><span class="tag-dot" style="background:${C.pink}"></span>Priority — ${st.activeBrand}</div>
+          <div class="chart-wrap" id="tag-pri-wrap" style="height:214px"><canvas id="tag-pri"></canvas></div>
+          <div id="tag-pri-empty" style="display:none;font-size:12px;color:var(--text-faint);padding:.5rem 0">No data</div>
+        </div>
+      </div>
+    </div>
+    <div id="transfer-section"></div>
+    `;
+
+  (()=>{
+  const teamFilter=TEAMS[st.activeVolTeam];
+  const filtered=teamFilter?d.brandVolumes.filter(x=>teamFilter.includes(x.brand)):d.brandVolumes;
+  const h=Math.max(160,filtered.length*38+40);
+  document.getElementById("brand-chart-wrap").style.height=h+"px";
+  mkChart("brand-chart",{type:"bar",data:{labels:filtered.map(x=>x.brand),datasets:[
+    {label:"General",data:filtered.map(x=>x.general),backgroundColor:C.teal,borderRadius:3,borderSkipped:false,barThickness:14,datalabels:{display:true,color:"#fff",anchor:"end",align:"start",font:{size:9,weight:"bold"},formatter:v=>v>0?v:""}},
+    {label:"Priority",data:filtered.map(x=>x.priority),backgroundColor:C.pink,borderRadius:3,borderSkipped:false,barThickness:14,datalabels:{display:true,color:"#fff",anchor:"end",align:"start",font:{size:9,weight:"bold"},formatter:v=>v>0?v:""}}
+  ]},options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false},dataLabelPlugin,
+      tooltip:{callbacks:{label:ctx=>` ${ctx.dataset.label}: ${ctx.parsed.x.toLocaleString()}`}}
+    },
+    layout:{padding:{right:36}},scales:{x:{grid:{color:"rgba(128,128,128,0.1)"},ticks:{font:{size:10}}},y:{grid:{display:false},ticks:{font:{size:10}}}}}});
+})();
+  renderTags();
+  renderTransfers();
+  // Donut charts for shift breakdown
+  [["donut-day",d.dayGeneral||0,d.dayPriority||0,C.blue],["donut-night",d.nightGeneral||0,d.nightPriority||0,C.purple]].forEach(([id,gen,pri,col])=>{
+    mkChart(id,{type:"doughnut",
+      data:{labels:["General","Priority"],datasets:[{data:[gen,pri],backgroundColor:[C.teal,C.pink],borderWidth:2,borderColor:"transparent",hoverOffset:4}]},
+      options:{responsive:true,maintainAspectRatio:false,cutout:"68%",
+        plugins:{legend:{display:false},
+          tooltip:{callbacks:{label:ctx=>` ${ctx.label}: ${ctx.parsed.toLocaleString()} (${Math.round(ctx.parsed/(gen+pri||1)*100)}%)`}}
+        }
+      }
+    });
+  });
+
+  bindBrandPills();
+  // Team pill events — volume chart
+  document.querySelectorAll("[data-ctx='vol']").forEach(b=>b.addEventListener("click",()=>{
+    st.activeVolTeam=b.dataset.team;
+    document.querySelectorAll("[data-ctx='vol']").forEach(x=>{x.classList.toggle("active",x===b);if(x===b){x.style.background=TEAM_COLORS[b.dataset.team];x.style.borderColor=TEAM_COLORS[b.dataset.team];}else{x.style.background="";x.style.borderColor="";}});
+    (()=>{
+      const teamFilter=TEAMS[st.activeVolTeam];
+      const filtered=teamFilter?st.dashData.brandVolumes.filter(x=>teamFilter.includes(x.brand)):st.dashData.brandVolumes;
+      const h=Math.max(160,filtered.length*38+40);
+      document.getElementById("brand-chart-wrap").style.height=h+"px";
+      mkChart("brand-chart",{type:"bar",data:{labels:filtered.map(x=>x.brand),datasets:[
+        {label:"General",data:filtered.map(x=>x.general),backgroundColor:C.teal,borderRadius:3,borderSkipped:false,barThickness:14},
+        {label:"Priority",data:filtered.map(x=>x.priority),backgroundColor:C.pink,borderRadius:3,borderSkipped:false,barThickness:14}
+      ]},options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{display:false},dataLabelPlugin,
+          tooltip:{callbacks:{label:ctx=>` ${ctx.dataset.label}: ${ctx.parsed.x.toLocaleString()}`}}
+        },
+        layout:{padding:{right:36}},scales:{x:{grid:{color:"rgba(128,128,128,0.1)"},ticks:{font:{size:10}}},y:{grid:{display:false},ticks:{font:{size:10}}}}}});
+    })();
+  }));
+  // Team pill events — tag chart
+  document.querySelectorAll("[data-ctx='tag']").forEach(b=>b.addEventListener("click",()=>{
+    st.activeTagTeam=b.dataset.team;
+    // Team pill → show combined team view; All Teams → revert to brand view
+    st.tagViewMode=b.dataset.team==="All"?"brand":"team";
+    document.querySelectorAll("[data-ctx='tag']").forEach(x=>{x.classList.toggle("active",x===b);if(x===b){x.style.background=TEAM_COLORS[b.dataset.team];x.style.borderColor=TEAM_COLORS[b.dataset.team];}else{x.style.background="";x.style.borderColor="";}});
+    renderTags();
+  }));
+}
+
+// Merge tags across multiple brands for team view
+function mergeTeamTags(d, brandsArr){
+  const merged={General:{},Priority:{}};
+  brandsArr.forEach(b=>{
+    const td=d.tagsByBrand?.[b]||{};
+    ["General","Priority"].forEach(gt=>{
+      (td[gt]||[]).forEach(({tag,count})=>{ merged[gt][tag]=(merged[gt][tag]||0)+count; });
+    });
+  });
+  return{
+    General:Object.entries(merged.General).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([tag,count])=>({tag,count})),
+    Priority:Object.entries(merged.Priority).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([tag,count])=>({tag,count}))
+  };
+}
+
+function renderTags(){
+  const d=st.dashData;if(!d)return;
+  const allBrands=d.brandVolumes.map(b=>b.brand);
+  const teamBrands=TEAMS[st.activeTagTeam];
+  const visibleBrands=teamBrands?allBrands.filter(b=>teamBrands.includes(b)):allBrands;
+
+  // If selected brand not in visible set, reset to team view
+  if(!visibleBrands.includes(st.activeBrand)&&visibleBrands.length){
+    if(teamBrands&&st.activeTagTeam!=="All") st.tagViewMode="team";
+    else { st.activeBrand=visibleBrands[0]; st.tagViewMode="brand"; }
+  }
+
+  // Refresh brand pills — highlight active brand only in brand mode
+  const pillWrap=document.getElementById("brand-pill-wrap");
+  if(pillWrap) pillWrap.innerHTML=visibleBrands.map(b=>"<button class=\"brand-pill"+(st.tagViewMode==="brand"&&b===st.activeBrand?" active":"")+"\" data-brand=\""+b+"\">"+b+"</button>").join("");
+  bindBrandPills();
+
+  // Determine what tags to show
+  let td, viewLabel;
+  if(st.tagViewMode==="team"&&st.activeTagTeam!=="All"){
+    td=mergeTeamTags(d,visibleBrands);
+    viewLabel=st.activeTagTeam;
+  } else {
+    if(!st.activeBrand&&visibleBrands.length) st.activeBrand=visibleBrands[0];
+    td=d.tagsByBrand?.[st.activeBrand]||{General:[],Priority:[]};
+    viewLabel=st.activeBrand;
+  }
+
+  // Update chart labels
+  const genLbl=document.getElementById("tag-gen-lbl"),priLbl=document.getElementById("tag-pri-lbl");
+  if(genLbl)genLbl.innerHTML=`<span class="tag-dot" style="background:${C.teal}"></span>General — ${viewLabel}`;
+  if(priLbl)priLbl.innerHTML=`<span class="tag-dot" style="background:${C.pink}"></span>Priority — ${viewLabel}`;
+
+  [["gen","General",C.teal],["pri","Priority",C.pink]].forEach(([k,gt,col])=>{
+    const items=td[gt]||[];
+    const wrap=document.getElementById(`tag-${k}-wrap`),empty=document.getElementById(`tag-${k}-empty`);
+    if(!items.length){wrap.style.display="none";empty.style.display="";}
+    else{wrap.style.display="";empty.style.display="none";wrap.style.height=(items.length*42+24)+"px";
+      mkChart(`tag-${k}`,{type:"bar",data:{labels:items.map(i=>i.tag),datasets:[{label:"Chats",data:items.map(i=>i.count),backgroundColor:col,borderRadius:3,borderSkipped:false,barThickness:18}]},
+        options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,
+          plugins:{legend:{display:false},dataLabelPlugin,
+            tooltip:{callbacks:{label:ctx=>` ${ctx.parsed.x.toLocaleString()} chats`}}
+          },
+          layout:{padding:{right:36}},scales:{x:{grid:{color:"rgba(128,128,128,0.1)"},ticks:{font:{size:10}}},y:{grid:{display:false},ticks:{font:{size:10},crossAlign:"far"}}}}});}
+  });
+}
+function bindBrandPills(){
+  document.querySelectorAll(".brand-pill").forEach(b=>b.addEventListener("click",()=>{
+    st.activeBrand=b.dataset.brand;
+    st.tagViewMode="brand";
+    renderTags();
+  }));
+}
+
+// ─── Appearance tab ───────────────────────────────────────────────────────────
+function renderAppearTab(){
+  // Theme swatches
+  const grid=document.getElementById("theme-grid");
+  grid.innerHTML=Object.entries(THEMES).map(([key,t])=>`
+    <div class="theme-swatch" data-theme="${key}" title="${t.name}">
+      <div class="theme-swatch-top" style="background:${t.bgPage}"></div>
+      <div class="theme-swatch-bot" style="background:${t.bgCard}; border-top:2px solid ${t.accent}"></div>
+      <div class="theme-name" style="background:${t.bgCard};color:${t.textMuted}">${t.name}</div>
+    </div>`).join("");
+  grid.querySelectorAll(".theme-swatch").forEach(el=>{
+    el.addEventListener("click",()=>{
+      const t=THEMES[el.dataset.theme];
+      applyTheme(t);saveTheme();
+      grid.querySelectorAll(".theme-swatch").forEach(x=>x.classList.remove("active"));
+      el.classList.add("active");
+      syncPickers();
+      if(st.dashData) renderDash(); else loadDash();
+    });
+  });
+
+  // Colour pickers
+  const pickerDefs=[
+    {key:"bgPage",   label:"Page background", prop:"bgPage"},
+    {key:"bgCard",   label:"Card background",  prop:"bgCard"},
+    {key:"accent",   label:"Accent / Active",  prop:"accent"},
+    {key:"general",  label:"General (chart)",  prop:"general"},
+    {key:"priority", label:"Priority (chart)", prop:"priority"},
+    {key:"dayCol",   label:"Day shift",         prop:"dayCol"},
+    {key:"nightCol", label:"Night shift",       prop:"nightCol"},
+    {key:"textMain", label:"Text colour",       prop:"textMain"},
+    {key:"border",   label:"Border colour",     prop:"border"},
+  ];
+  const pGrid=document.getElementById("color-pickers");
+  pGrid.innerHTML=pickerDefs.map(p=>`
+    <div class="cp-row">
+      <span class="cp-label">${p.label}</span>
+      <input class="cp-input" type="color" id="cp-${p.key}" value="${currentTheme[p.prop]||'#000000'}"/>
+    </div>`).join("");
+
+  pickerDefs.forEach(p=>{
+    document.getElementById("cp-"+p.key).addEventListener("input",e=>{
+      currentTheme[p.prop]=e.target.value;
+      applyTheme(currentTheme);saveTheme();
+      // deselect preset swatches
+      grid.querySelectorAll(".theme-swatch").forEach(x=>x.classList.remove("active"));
+      if(st.dashData) renderDash(); else loadDash();
+    });
+  });
+
+  document.getElementById("reset-btn").addEventListener("click",()=>{
+    applyTheme(THEMES[DEFAULT_THEME]);saveTheme();syncPickers();
+    grid.querySelectorAll(".theme-swatch").forEach(x=>x.classList.toggle("active",x.dataset.theme===DEFAULT_THEME));
+    if(st.dashData) renderDash(); else loadDash();
+  });
+
+  highlightActiveTheme();
+}
+
+function syncPickers(){
+  const props=["bgPage","bgCard","accent","general","priority","dayCol","nightCol","textMain","border"];
+  const keys= ["bgPage","bgCard","accent","general","priority","dayCol","nightCol","textMain","border"];
+  keys.forEach(k=>{const el=document.getElementById("cp-"+k);if(el)el.value=currentTheme[k]||"#000000";});
+}
+
+function highlightActiveTheme(){
+  const grid=document.getElementById("theme-grid");
+  if(!grid)return;
+  Object.entries(THEMES).forEach(([key,t])=>{
+    const match=Object.keys(t).every(k=>t[k]===currentTheme[k]);
+    const el=grid.querySelector(`[data-theme="${key}"]`);
+    if(el)el.classList.toggle("active",match);
+  });
+}
+
+// ─── Upload tab ───────────────────────────────────────────────────────────────
+function renderTransfers(){
+  const el=document.getElementById("transfer-section");
+  if(!el)return;
+  const d=st.dashData;
+  if(!d||!d.transfers||!d.transfers.length){
+    el.innerHTML='';
+    return;
+  }
+  const mx=Math.max(...d.transfers.map(x=>x.count));
+  const rows=d.transfers.map(x=>{
+    const fc=x.fromType.toLowerCase();
+    const tc=x.toType.toLowerCase();
+    const brandLabel=x.fromBrand===x.toBrand?x.fromBrand:x.fromBrand+' → '+x.toBrand;
+    const bar=Math.round(x.count/mx*100);
+    return '<tr>'
+      +'<td><strong>'+brandLabel+'</strong></td>'
+      +'<td><span class="xf-badge '+fc+'">'+x.fromType+'</span></td>'
+      +'<td><span class="xf-arrow">→</span></td>'
+      +'<td><span class="xf-badge '+tc+'">'+x.toType+'</span></td>'
+      +'<td class="xf-count">'+x.count+'</td>'
+      +'<td><span class="xf-bar-wrap"><span class="xf-bar-fill" style="width:'+bar+'%"></span></span></td>'
+      +'</tr>';
+  }).join('');
+  el.innerHTML='<div class="panel" style="margin-top:0">'
+    +'<span class="panel-label">Chat Transfers '
+    +'<span style="font-weight:400;font-size:10px;color:var(--text-faint);text-transform:none;letter-spacing:0">'
+    +'(chats routed from one group to another)</span></span>'
+    +'<table class="xf-table">'
+    +'<thead><tr><th>Brand</th><th>From Group</th><th></th><th>To Group</th><th style="text-align:right">Chats</th><th></th></tr></thead>'
+    +'<tbody>'+rows+'</tbody>'
+    +'</table></div>';
+}
+
+function renderUpload(){
+  const sec=document.getElementById("saved-section"),pills=document.getElementById("date-pills");
+  if(st.storedDates.length){
+    sec.style.display="";
+    pills.innerHTML=st.storedDates.map(d=>`<div class="date-pill">${d}<button class="date-pill-x" data-date="${d}">×</button></div>`).join("");
+    pills.querySelectorAll(".date-pill-x").forEach(b=>b.addEventListener("click",()=>delDate(b.dataset.date)));
+  }else sec.style.display="none";
+}
+function showMsg(t,c){const e=document.getElementById("upload-msg");e.textContent=t;e.className="upload-msg "+(c||"");e.style.display="";}
+async function delDate(date){await store.del(date);st.storedDates=st.storedDates.filter(d=>d!==date);if(st.fSingle===date)st.fSingle=st.storedDates[st.storedDates.length-1]||"";updateInfo();renderUpload();loadDash();}
+function handleFile(file){
+  if(!file)return;showMsg("Parsing file…","");
+  Papa.parse(file,{header:true,skipEmptyLines:true,
+    complete:async({data})=>{
+      showMsg("Processing…","");
+      const p=processCSV(data),nd=Object.keys(p).sort();
+      if(!nd.length){showMsg("❌ No valid rows found.","err");return;}
+      showMsg("Saving to cloud…","");await Promise.all(nd.map(date=>store.set(date,p[date])));
+      st.storedDates=[...new Set([...st.storedDates,...nd])].sort();
+      st.fSingle=nd[nd.length-1];st.filterMode="single";
+      document.querySelectorAll(".filter-pill").forEach(b=>b.classList.toggle("active",b.dataset.mode==="single"));
+      renderFilterBar();updateInfo();renderUpload();
+      showMsg(`✅ Saved ${nd.length} day(s): ${nd.join(", ")}`,"ok");
+      setTimeout(()=>document.querySelector('[data-tab="dashboard"]').click(),1500);
+    },
+    error(e){showMsg("❌ "+e.message,"err");}
+  });
+}
+
+init();
+</script>
+</body>
+</html>
